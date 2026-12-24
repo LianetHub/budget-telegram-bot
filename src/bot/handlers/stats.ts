@@ -8,6 +8,7 @@ import { hasAnyExpenses } from "../../services/expenseService.js";
 import { formatAmount } from "../../services/expenseParser.js";
 import {
   formatClock,
+  formatDayWithWeekday,
   formatMonthTitle,
   parseDayKey,
   parseMonthKey,
@@ -17,6 +18,7 @@ import {
   getAllTimeTotals,
   getCategoryBreakdown,
   getCurrentMonthParts,
+  getNamedDayRange,
   getNamedMonthRange,
   getRangeTotals,
   getSpenders,
@@ -127,10 +129,13 @@ async function showMonthDaysScreen(
     ctx,
     `${await renderMonth(year, month)}\n\nНажми дату — траты за день.`,
     monthDaysKeyboard(
-      days.map((day) => ({
-        key: day.key,
-        label: `${day.day} · ${formatAmount(day.total)}`,
-      })),
+      days.map((day) => {
+        const anchor = getNamedDayRange(day.year, day.month, day.day).from;
+        return {
+          key: day.key,
+          label: `${formatDayWithWeekday(anchor, config.timezone)} · ${formatAmount(day.total)}`,
+        };
+      }),
       hub,
       entry,
     ),

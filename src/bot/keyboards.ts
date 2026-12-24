@@ -26,7 +26,7 @@ export const MONTH_BUTTON_LIMIT = 96;
 /** `s` — месяц открыт из «Месяц», `m` — из «По месяцам». */
 export type MonthEntry = "s" | "m";
 
-const DAY_BUTTON_LABEL_LIMIT = 32;
+const DAY_BUTTON_LABEL_LIMIT = 60;
 
 export function monthKey(year: number, month: number): string {
   return `${year}-${String(month).padStart(2, "0")}`;

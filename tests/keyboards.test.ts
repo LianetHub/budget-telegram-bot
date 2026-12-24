@@ -105,8 +105,8 @@ describe("keyboards", () => {
       monthHubKeyboard(2026, 11, "m", CALLBACK.MONTHS),
       monthDaysKeyboard(
         [
-          { key: "2026-11-01", label: "1 · 1 500 ₽" },
-          { key: "2026-11-15", label: "15 · 400 ₽" },
+          { key: "2026-11-01", label: "1 ноября, воскресенье · 1 500 ₽" },
+          { key: "2026-11-15", label: "15 ноября, воскресенье · 400 ₽" },
         ],
         "mo:2026-11",
         "m",
@@ -156,9 +156,9 @@ describe("keyboards", () => {
   it("opens day details from the days screen in two columns", () => {
     const keyboard = monthDaysKeyboard(
       [
-        { key: "2026-11-01", label: "1 · 1 500 ₽" },
-        { key: "2026-11-02", label: "2 · 800 ₽" },
-        { key: "2026-11-03", label: "3 · 400 ₽" },
+        { key: "2026-11-01", label: "1 ноября, воскресенье · 1 500 ₽" },
+        { key: "2026-11-02", label: "2 ноября, понедельник · 800 ₽" },
+        { key: "2026-11-03", label: "3 ноября, вторник · 400 ₽" },
       ],
       "mo:2026-11",
       "m",

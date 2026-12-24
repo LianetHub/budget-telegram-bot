@@ -147,6 +147,12 @@ export function formatDayTitle(date: Date, timeZone: string): string {
   return formatInTimeZone(date, timeZone, "d MMMM", { locale: ru });
 }
 
+/** Day button label, e.g. «1 декабря, вторник». */
+export function formatDayWithWeekday(date: Date, timeZone: string): string {
+  const weekday = formatInTimeZone(date, timeZone, "EEEE", { locale: ru });
+  return `${formatDayTitle(date, timeZone)}, ${weekday}`;
+}
+
 export function formatMonthTitle(
   year: number,
   month: number,

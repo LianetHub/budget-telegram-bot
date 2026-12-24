@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   combineZonedDayAndClock,
   dayRange,
+  formatDayWithWeekday,
   monthRange,
   parseDayKey,
   shiftMonth,
@@ -55,6 +56,17 @@ describe("parseDayKey", () => {
   it("rejects impossible calendar days", () => {
     expect(parseDayKey("2026-02-31")).toBeNull();
     expect(parseDayKey("2026-11")).toBeNull();
+  });
+});
+
+describe("formatDayWithWeekday", () => {
+  it("writes the full date and weekday in Moscow", () => {
+    expect(
+      formatDayWithWeekday(
+        new Date("2026-12-01T00:00:00+03:00"),
+        "Europe/Moscow",
+      ),
+    ).toBe("1 декабря, вторник");
   });
 });
 
