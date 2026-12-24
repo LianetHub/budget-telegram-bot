@@ -23,6 +23,94 @@ export const CALLBACK = {
 
 export const MONTH_BUTTON_LIMIT = 96;
 
+/** `s` — месяц открыт из «Месяц», `m` — из «По месяцам». */
+export type MonthEntry = "s" | "m";
+
+const DAY_BUTTON_LABEL_LIMIT = 32;
+
+export function monthKey(year: number, month: number): string {
+  return `${year}-${String(month).padStart(2, "0")}`;
+}
+
+export function parseMonthEntry(value: string | undefined): MonthEntry | null {
+  if (value === "s" || value === "m") return value;
+  return null;
+}
+
+export function monthHubCallback(
+  year: number,
+  month: number,
+  entry: MonthEntry,
+): string {
+  return entry === "s" ? CALLBACK.MONTH : `mo:${monthKey(year, month)}`;
+}
+
+export function monthHubBackCallback(entry: MonthEntry): string {
+  return entry === "s" ? CALLBACK.STATS : CALLBACK.MONTHS;
+}
+
+export function monthCategoriesCallback(
+  year: number,
+  month: number,
+  entry: MonthEntry,
+): string {
+  return `st:mcats:${monthKey(year, month)}:${entry}`;
+}
+
+export function monthCategoryCallback(
+  year: number,
+  month: number,
+  slug: string,
+  entry: MonthEntry,
+): string {
+  return `st:mcat:${monthKey(year, month)}:${slug}:${entry}`;
+}
+
+export function monthDaysCallback(
+  year: number,
+  month: number,
+  entry: MonthEntry,
+): string {
+  return `st:mdays:${monthKey(year, month)}:${entry}`;
+}
+
+export function monthPeopleCallback(
+  year: number,
+  month: number,
+  entry: MonthEntry,
+): string {
+  return `st:mpeo:${monthKey(year, month)}:${entry}`;
+}
+
+export function dayDetailCallback(dayKey: string, entry: MonthEntry): string {
+  return `st:day:${dayKey}:${entry}`;
+}
+
+export function monthEntryFromCallback(data: string): MonthEntry | null {
+  const match = /:([sm])$/u.exec(data);
+  if (!match?.[1]) return null;
+  if (
+    data.startsWith("st:day:") ||
+    data.startsWith("st:mdays:") ||
+    data.startsWith("st:mcats:") ||
+    data.startsWith("st:mcat:") ||
+    data.startsWith("st:mpeo:")
+  ) {
+    return match[1] as MonthEntry;
+  }
+  return null;
+}
+
+function twoColumnRows(
+  buttons: InlineKeyboardButton[],
+): InlineKeyboardButton[][] {
+  const rows: InlineKeyboardButton[][] = [];
+  for (let index = 0; index < buttons.length; index += 2) {
+    rows.push(buttons.slice(index, index + 2));
+  }
+  return rows;
+}
+
 export function mainMenuKeyboard(hasExpenses: boolean) {
   const add = Markup.button.callback("➕ Добавить трату", CALLBACK.ADD);
   if (!hasExpenses) {
@@ -40,10 +128,12 @@ export function statsMenuKeyboard() {
     [
       Markup.button.callback("📅 Сегодня", CALLBACK.TODAY),
       Markup.button.callback("🗓️ Месяц", CALLBACK.MONTH),
-      Markup.button.callback("♾️ Всё время", CALLBACK.ALL),
     ],
     [
+      Markup.button.callback("♾️ Всё время", CALLBACK.ALL),
       Markup.button.callback("📋 По месяцам", CALLBACK.MONTHS),
+    ],
+    [
       Markup.button.callback("🏷️ Категории", CALLBACK.CATEGORIES),
       Markup.button.callback("👥 Кто потратил", CALLBACK.PEOPLE),
     ],
@@ -133,23 +223,61 @@ export function dupConfirmKeyboard() {
   ]);
 }
 
+export function monthHubKeyboard(
+  year: number,
+  month: number,
+  entry: MonthEntry,
+  backCallback: string,
+) {
+  return Markup.inlineKeyboard([
+    [
+      Markup.button.callback(
+        "🏷️ Категории",
+        monthCategoriesCallback(year, month, entry),
+      ),
+      Markup.button.callback(
+        "📅 По дням",
+        monthDaysCallback(year, month, entry),
+      ),
+    ],
+    [
+      Markup.button.callback(
+        "👥 Кто потратил",
+        monthPeopleCallback(year, month, entry),
+      ),
+    ],
+    [Markup.button.callback("← Назад", backCallback)],
+  ]);
+}
+
 export function categoryStatsKeyboard(
   categories: { slug: string; label: string }[],
+  backCallback: string = CALLBACK.STATS,
+  categoryCallback: (slug: string) => string = (slug) => `st:cat:${slug}`,
 ) {
   const rows = categories.map((category) => [
-    Markup.button.callback(clip(category.label, 60), `st:cat:${category.slug}`),
+    Markup.button.callback(
+      clip(category.label, 60),
+      categoryCallback(category.slug),
+    ),
   ]);
-  rows.push([Markup.button.callback("← Назад", CALLBACK.STATS)]);
+  rows.push([Markup.button.callback("← Назад", backCallback)]);
   return Markup.inlineKeyboard(rows);
 }
 
 export function monthDaysKeyboard(
   days: { key: string; label: string }[],
   backCallback: string,
+  entry: MonthEntry,
 ) {
-  const rows = days.map((day) => [
-    Markup.button.callback(clip(day.label, 60), `st:day:${day.key}`),
-  ]);
+  const rows = twoColumnRows(
+    days.map((day) =>
+      Markup.button.callback(
+        clip(day.label, DAY_BUTTON_LABEL_LIMIT),
+        dayDetailCallback(day.key, entry),
+      ),
+    ),
+  );
   rows.push([Markup.button.callback("← Назад", backCallback)]);
   return Markup.inlineKeyboard(rows);
 }

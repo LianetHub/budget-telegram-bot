@@ -8,7 +8,12 @@ import {
   listExpenses,
 } from "../services/statsService.js";
 import { BUTTON_LABEL_LIMIT, clip, recordsCount } from "./format.js";
-import { dayExpensesKeyboard, backKeyboard } from "./keyboards.js";
+import {
+  backKeyboard,
+  dayDetailCallback,
+  dayExpensesKeyboard,
+  type MonthEntry,
+} from "./keyboards.js";
 import { showScreen } from "./screen.js";
 
 const EMPTY = "Записей нет.";
@@ -32,8 +37,11 @@ function expenseButtonLabel(expense: {
   );
 }
 
-export function dayBackCallback(spentAt: Date): string {
-  return `st:day:${zonedDayKey(spentAt, config.timezone)}`;
+export function dayBackCallback(
+  spentAt: Date,
+  entry: MonthEntry = "m",
+): string {
+  return dayDetailCallback(zonedDayKey(spentAt, config.timezone), entry);
 }
 
 export async function showDayScreen(

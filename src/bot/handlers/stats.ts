@@ -8,7 +8,6 @@ import { hasAnyExpenses } from "../../services/expenseService.js";
 import { formatAmount } from "../../services/expenseParser.js";
 import {
   formatClock,
-  formatDayTitle,
   formatMonthTitle,
   parseDayKey,
   parseMonthKey,
@@ -18,8 +17,6 @@ import {
   getAllTimeTotals,
   getCategoryBreakdown,
   getCurrentMonthParts,
-  getCurrentMonthRange,
-  getNamedDayRange,
   getNamedMonthRange,
   getRangeTotals,
   getSpenders,
@@ -30,6 +27,7 @@ import {
 import { showNamedDayScreen, showTodayScreen } from "../dayScreen.js";
 import { clip, fitLines, monthsCount, recordsCount, share } from "../format.js";
 import { log } from "../logger.js";
+import { rememberMonthEntry } from "../monthNav.js";
 import { presentMain } from "../presentMain.js";
 import {
   CALLBACK,
@@ -37,9 +35,17 @@ import {
   backKeyboard,
   categoryStatsKeyboard,
   dayExpensesKeyboard,
+  monthCategoriesCallback,
+  monthCategoryCallback,
+  monthDaysCallback,
   monthDaysKeyboard,
+  monthHubBackCallback,
+  monthHubCallback,
+  monthHubKeyboard,
   monthListKeyboard,
+  parseMonthEntry,
   statsMenuKeyboard,
+  type MonthEntry,
 } from "../keyboards.js";
 import { safeAnswerCbQuery } from "../safeAnswerCbQuery.js";
 import { dismissPending, showScreen } from "../screen.js";
@@ -86,30 +92,48 @@ async function showMonthScreen(
   ctx: Context,
   year: number,
   month: number,
-  backCallback: string,
+  entry: MonthEntry,
 ): Promise<void> {
+  rememberMonthEntry(ctx.from?.id, entry);
   const range = getNamedMonthRange(year, month);
-  const days = await listDaySummaries(range);
-  const text =
-    days.length > 0
-      ? `${await renderMonth(year, month)}\n\nНажми дату — траты за день.`
-      : await renderMonth(year, month);
+  const totals = await getRangeTotals(range);
+  const text = await renderMonth(year, month);
 
   await showScreen(
     ctx,
     text,
-    days.length > 0
-      ? monthDaysKeyboard(
-          days.map((day) => {
-            const anchor = getNamedDayRange(day.year, day.month, day.day).from;
-            return {
-              key: day.key,
-              label: `${formatDayTitle(anchor, config.timezone)} · ${formatAmount(day.total)}`,
-            };
-          }),
-          backCallback,
-        )
-      : backKeyboard(backCallback),
+    totals.count > 0
+      ? monthHubKeyboard(year, month, entry, monthHubBackCallback(entry))
+      : backKeyboard(monthHubBackCallback(entry)),
+  );
+}
+
+async function showMonthDaysScreen(
+  ctx: Context,
+  year: number,
+  month: number,
+  entry: MonthEntry,
+): Promise<void> {
+  rememberMonthEntry(ctx.from?.id, entry);
+  const range = getNamedMonthRange(year, month);
+  const days = await listDaySummaries(range);
+  const hub = monthHubCallback(year, month, entry);
+  if (days.length === 0) {
+    await showScreen(ctx, await renderMonth(year, month), backKeyboard(hub));
+    return;
+  }
+
+  await showScreen(
+    ctx,
+    `${await renderMonth(year, month)}\n\nНажми дату — траты за день.`,
+    monthDaysKeyboard(
+      days.map((day) => ({
+        key: day.key,
+        label: `${day.day} · ${formatAmount(day.total)}`,
+      })),
+      hub,
+      entry,
+    ),
   );
 }
 
@@ -123,14 +147,17 @@ async function renderAllTime(): Promise<string> {
   );
 }
 
-async function renderCategories(): Promise<{
+async function renderCategories(
+  year: number,
+  month: number,
+): Promise<{
   text: string;
   buttons: { slug: string; label: string }[];
 }> {
-  const now = new Date();
-  const parts = getCurrentMonthParts(now);
-  const title = `По категориям — ${formatMonthTitle(parts.year, parts.month, config.timezone)}`;
-  const categories = await getCategoryBreakdown(getCurrentMonthRange(now));
+  const title = `По категориям — ${formatMonthTitle(year, month, config.timezone)}`;
+  const categories = await getCategoryBreakdown(
+    getNamedMonthRange(year, month),
+  );
   if (categories.length === 0) {
     return { text: `${title}\n\n${EMPTY}`, buttons: [] };
   }
@@ -165,23 +192,20 @@ async function renderCategories(): Promise<{
 async function showCategoryDetail(
   ctx: Context,
   slug: string,
+  year: number,
+  month: number,
+  backCallback: string,
 ): Promise<boolean> {
   const category = getCategoryBySlug(slug);
   if (!category) return false;
 
-  const now = new Date();
-  const parts = getCurrentMonthParts(now);
-  const title = `${category.emoji} ${category.name} — ${formatMonthTitle(parts.year, parts.month, config.timezone)}`;
+  const title = `${category.emoji} ${category.name} — ${formatMonthTitle(year, month, config.timezone)}`;
   const expenses = await listExpensesByCategory(
-    getCurrentMonthRange(now),
+    getNamedMonthRange(year, month),
     category.name,
   );
   if (expenses.length === 0) {
-    await showScreen(
-      ctx,
-      `${title}\n\n${EMPTY}`,
-      backKeyboard(CALLBACK.CATEGORIES),
-    );
+    await showScreen(ctx, `${title}\n\n${EMPTY}`, backKeyboard(backCallback));
     return true;
   }
 
@@ -206,17 +230,15 @@ async function showCategoryDetail(
           label: `${formatClock(expense.spentAt, config.timezone)} · ${formatAmount(expense.amount)}${note} · ${day.slice(8)}`,
         };
       }),
-      CALLBACK.CATEGORIES,
+      backCallback,
     ),
   );
   return true;
 }
 
-async function renderPeople(): Promise<string> {
-  const now = new Date();
-  const parts = getCurrentMonthParts(now);
-  const title = `Кто потратил — ${formatMonthTitle(parts.year, parts.month, config.timezone)}`;
-  const spenders = await getSpenders(getCurrentMonthRange(now));
+async function renderPeople(year: number, month: number): Promise<string> {
+  const title = `Кто потратил — ${formatMonthTitle(year, month, config.timezone)}`;
+  const spenders = await getSpenders(getNamedMonthRange(year, month));
   if (spenders.length === 0) {
     return `${title}\n\n${EMPTY}`;
   }
@@ -228,15 +250,31 @@ async function renderPeople(): Promise<string> {
   return [title, "", totalsBlock(total, count), "", ...lines].join("\n");
 }
 
-async function showCategoriesScreen(ctx: Context): Promise<void> {
-  const { text, buttons } = await renderCategories();
+async function showCategoriesScreen(
+  ctx: Context,
+  year: number,
+  month: number,
+  backCallback: string,
+  categoryCallback?: (slug: string) => string,
+): Promise<void> {
+  const { text, buttons } = await renderCategories(year, month);
   await showScreen(
     ctx,
     text,
     buttons.length > 0
-      ? categoryStatsKeyboard(buttons)
-      : backKeyboard(CALLBACK.STATS),
+      ? categoryStatsKeyboard(buttons, backCallback, categoryCallback)
+      : backKeyboard(backCallback),
   );
+}
+
+function parseMonthAction(
+  monthValue: string | undefined,
+  entryValue: string | undefined,
+): { year: number; month: number; entry: MonthEntry } | null {
+  const parts = monthValue ? parseMonthKey(monthValue) : null;
+  const entry = parseMonthEntry(entryValue);
+  if (!parts || !entry) return null;
+  return { ...parts, entry };
 }
 
 export function registerStatsHandlers(bot: Telegraf<Context>) {
@@ -267,7 +305,7 @@ export function registerStatsHandlers(bot: Telegraf<Context>) {
     await dismissPending(ctx, ctx.from?.id);
     const parts = getCurrentMonthParts();
     log("stats.month", { telegramId: ctx.from?.id });
-    await showMonthScreen(ctx, parts.year, parts.month, CALLBACK.STATS);
+    await showMonthScreen(ctx, parts.year, parts.month, "s");
   });
 
   bot.action(CALLBACK.ALL, async (ctx) => {
@@ -316,7 +354,8 @@ export function registerStatsHandlers(bot: Telegraf<Context>) {
     await safeAnswerCbQuery(ctx);
     await dismissPending(ctx, ctx.from?.id);
     log("stats.categories", { telegramId: ctx.from?.id });
-    await showCategoriesScreen(ctx);
+    const parts = getCurrentMonthParts();
+    await showCategoriesScreen(ctx, parts.year, parts.month, CALLBACK.STATS);
   });
 
   bot.action(/^st:cat:([a-z]+)$/u, async (ctx) => {
@@ -325,15 +364,29 @@ export function registerStatsHandlers(bot: Telegraf<Context>) {
     const slug = ctx.match[1];
     if (!slug) return;
     log("stats.category_detail", { telegramId: ctx.from?.id, slug });
-    const ok = await showCategoryDetail(ctx, slug);
-    if (!ok) await showCategoriesScreen(ctx);
+    const parts = getCurrentMonthParts();
+    const ok = await showCategoryDetail(
+      ctx,
+      slug,
+      parts.year,
+      parts.month,
+      CALLBACK.CATEGORIES,
+    );
+    if (!ok) {
+      await showCategoriesScreen(ctx, parts.year, parts.month, CALLBACK.STATS);
+    }
   });
 
   bot.action(CALLBACK.PEOPLE, async (ctx) => {
     await safeAnswerCbQuery(ctx);
     await dismissPending(ctx, ctx.from?.id);
     log("stats.people", { telegramId: ctx.from?.id });
-    await showScreen(ctx, await renderPeople(), backKeyboard(CALLBACK.STATS));
+    const parts = getCurrentMonthParts();
+    await showScreen(
+      ctx,
+      await renderPeople(parts.year, parts.month),
+      backKeyboard(CALLBACK.STATS),
+    );
   });
 
   bot.action(/^mo:(\d{4}-\d{2})$/u, async (ctx) => {
@@ -343,23 +396,103 @@ export function registerStatsHandlers(bot: Telegraf<Context>) {
     const parts = key ? parseMonthKey(key) : null;
     if (!parts) return;
     log("stats.named_month", { telegramId: ctx.from?.id, key });
-    await showMonthScreen(ctx, parts.year, parts.month, CALLBACK.MONTHS);
+    await showMonthScreen(ctx, parts.year, parts.month, "m");
   });
 
-  bot.action(/^st:day:(\d{4}-\d{2}-\d{2})$/u, async (ctx) => {
+  bot.action(/^st:mcats:(\d{4}-\d{2}):([sm])$/u, async (ctx) => {
+    await safeAnswerCbQuery(ctx);
+    await dismissPending(ctx, ctx.from?.id);
+    const parsed = parseMonthAction(ctx.match[1], ctx.match[2]);
+    if (!parsed) return;
+    rememberMonthEntry(ctx.from?.id, parsed.entry);
+    log("stats.month_categories", {
+      telegramId: ctx.from?.id,
+      key: ctx.match[1],
+    });
+    await showCategoriesScreen(
+      ctx,
+      parsed.year,
+      parsed.month,
+      monthHubCallback(parsed.year, parsed.month, parsed.entry),
+      (slug) =>
+        monthCategoryCallback(parsed.year, parsed.month, slug, parsed.entry),
+    );
+  });
+
+  bot.action(/^st:mcat:(\d{4}-\d{2}):([a-z]+):([sm])$/u, async (ctx) => {
+    await safeAnswerCbQuery(ctx);
+    await dismissPending(ctx, ctx.from?.id);
+    const parsed = parseMonthAction(ctx.match[1], ctx.match[3]);
+    const slug = ctx.match[2];
+    if (!parsed || !slug) return;
+    rememberMonthEntry(ctx.from?.id, parsed.entry);
+    log("stats.month_category_detail", {
+      telegramId: ctx.from?.id,
+      key: ctx.match[1],
+      slug,
+    });
+    const back = monthCategoriesCallback(
+      parsed.year,
+      parsed.month,
+      parsed.entry,
+    );
+    const ok = await showCategoryDetail(
+      ctx,
+      slug,
+      parsed.year,
+      parsed.month,
+      back,
+    );
+    if (!ok) {
+      await showCategoriesScreen(
+        ctx,
+        parsed.year,
+        parsed.month,
+        monthHubCallback(parsed.year, parsed.month, parsed.entry),
+        (item) =>
+          monthCategoryCallback(parsed.year, parsed.month, item, parsed.entry),
+      );
+    }
+  });
+
+  bot.action(/^st:mdays:(\d{4}-\d{2}):([sm])$/u, async (ctx) => {
+    await safeAnswerCbQuery(ctx);
+    await dismissPending(ctx, ctx.from?.id);
+    const parsed = parseMonthAction(ctx.match[1], ctx.match[2]);
+    if (!parsed) return;
+    log("stats.month_days", { telegramId: ctx.from?.id, key: ctx.match[1] });
+    await showMonthDaysScreen(ctx, parsed.year, parsed.month, parsed.entry);
+  });
+
+  bot.action(/^st:mpeo:(\d{4}-\d{2}):([sm])$/u, async (ctx) => {
+    await safeAnswerCbQuery(ctx);
+    await dismissPending(ctx, ctx.from?.id);
+    const parsed = parseMonthAction(ctx.match[1], ctx.match[2]);
+    if (!parsed) return;
+    rememberMonthEntry(ctx.from?.id, parsed.entry);
+    log("stats.month_people", { telegramId: ctx.from?.id, key: ctx.match[1] });
+    await showScreen(
+      ctx,
+      await renderPeople(parsed.year, parsed.month),
+      backKeyboard(monthHubCallback(parsed.year, parsed.month, parsed.entry)),
+    );
+  });
+
+  bot.action(/^st:day:(\d{4}-\d{2}-\d{2})(?::([sm]))?$/u, async (ctx) => {
     await safeAnswerCbQuery(ctx);
     await dismissPending(ctx, ctx.from?.id);
     const key = ctx.match[1];
     const parts = key ? parseDayKey(key) : null;
     if (!parts) return;
+    const entry = parseMonthEntry(ctx.match[2]) ?? "m";
+    rememberMonthEntry(ctx.from?.id, entry);
     log("stats.day_detail", { telegramId: ctx.from?.id, key });
-    const monthKey = `${parts.year}-${String(parts.month).padStart(2, "0")}`;
     await showNamedDayScreen(
       ctx,
       parts.year,
       parts.month,
       parts.day,
-      `mo:${monthKey}`,
+      monthDaysCallback(parts.year, parts.month, entry),
     );
   });
 }

@@ -9,7 +9,9 @@ import {
   dupConfirmKeyboard,
   expenseCardKeyboard,
   mainMenuKeyboard,
+  monthCategoryCallback,
   monthDaysKeyboard,
+  monthHubKeyboard,
   retryKeyboard,
   statsMenuKeyboard,
   whenKeyboard,
@@ -48,11 +50,19 @@ function callbackData(keyboard: {
 }
 
 describe("keyboards", () => {
-  it("puts the three periods on the first row and the three cuts on the second", () => {
+  it("lays the stats menu out in two columns and keeps back full width", () => {
     const rows = statsMenuKeyboard().reply_markup.inline_keyboard;
-    expect(rows[0]).toHaveLength(3);
-    expect(rows[1]).toHaveLength(3);
-    expect(rows[2]).toHaveLength(1);
+    expect(
+      rows.map((row) =>
+        row.map((button) => ("text" in button ? button.text : "")),
+      ),
+    ).toEqual([
+      ["📅 Сегодня", "🗓️ Месяц"],
+      ["♾️ Всё время", "📋 По месяцам"],
+      ["🏷️ Категории", "👥 Кто потратил"],
+      ["← Назад"],
+    ]);
+    expect(rows[3]).toHaveLength(1);
   });
 
   it("shows only stats and add while the wallet has expenses", () => {
@@ -81,17 +91,25 @@ describe("keyboards", () => {
       deleteConfirmKeyboard("c".repeat(25)),
       dupConfirmKeyboard(),
       whenKeyboard(),
-      expenseCardKeyboard("c".repeat(25), "st:day:2026-11-01"),
+      expenseCardKeyboard("c".repeat(25), "st:day:2026-11-01:m"),
       categoryStatsKeyboard([
         { slug: "products", label: "🛒 Продукты · 1 500 ₽" },
         { slug: "taxi", label: "🚕 Такси · 400 ₽" },
       ]),
+      categoryStatsKeyboard(
+        [{ slug: "household", label: "🛠️ Дом и быт · 1 500 ₽" }],
+        "st:mcats:2026-11:m",
+        (slug) => monthCategoryCallback(2026, 11, slug, "m"),
+      ),
+      monthHubKeyboard(2026, 11, "s", CALLBACK.STATS),
+      monthHubKeyboard(2026, 11, "m", CALLBACK.MONTHS),
       monthDaysKeyboard(
         [
-          { key: "2026-11-01", label: "1 ноября · 1 500 ₽" },
-          { key: "2026-11-15", label: "15 ноября · 400 ₽" },
+          { key: "2026-11-01", label: "1 · 1 500 ₽" },
+          { key: "2026-11-15", label: "15 · 400 ₽" },
         ],
-        CALLBACK.MONTHS,
+        "mo:2026-11",
+        "m",
       ),
       retryKeyboard(rememberFailedUpdate(textUpdate(1))),
     ];
@@ -120,14 +138,52 @@ describe("keyboards", () => {
     expect(data).toEqual(["st:cat:products", CALLBACK.STATS]);
   });
 
-  it("opens day details from the month screen", () => {
+  it("opens month analytics from the month hub", () => {
+    const data = callbackData(monthHubKeyboard(2026, 11, "m", CALLBACK.MONTHS));
+    expect(data).toEqual([
+      "st:mcats:2026-11:m",
+      "st:mdays:2026-11:m",
+      "st:mpeo:2026-11:m",
+      CALLBACK.MONTHS,
+    ]);
+    const rows = monthHubKeyboard(2026, 11, "s", CALLBACK.STATS).reply_markup
+      .inline_keyboard;
+    expect(rows[0]).toHaveLength(2);
+    expect(rows[1]).toHaveLength(1);
+    expect(rows[2]).toHaveLength(1);
+  });
+
+  it("opens day details from the days screen in two columns", () => {
+    const keyboard = monthDaysKeyboard(
+      [
+        { key: "2026-11-01", label: "1 · 1 500 ₽" },
+        { key: "2026-11-02", label: "2 · 800 ₽" },
+        { key: "2026-11-03", label: "3 · 400 ₽" },
+      ],
+      "mo:2026-11",
+      "m",
+    );
+    const rows = keyboard.reply_markup.inline_keyboard;
+    expect(rows[0]).toHaveLength(2);
+    expect(rows[1]).toHaveLength(1);
+    expect(rows[2]).toHaveLength(1);
+    expect(callbackData(keyboard)).toEqual([
+      "st:day:2026-11-01:m",
+      "st:day:2026-11-02:m",
+      "st:day:2026-11-03:m",
+      "mo:2026-11",
+    ]);
+  });
+
+  it("opens month category details for the selected month", () => {
     const data = callbackData(
-      monthDaysKeyboard(
-        [{ key: "2026-11-01", label: "1 ноября · 1 500 ₽" }],
-        CALLBACK.MONTHS,
+      categoryStatsKeyboard(
+        [{ slug: "products", label: "🛒 Продукты · 1 500 ₽" }],
+        "st:month",
+        (slug) => monthCategoryCallback(2026, 12, slug, "s"),
       ),
     );
-    expect(data).toEqual(["st:day:2026-11-01", CALLBACK.MONTHS]);
+    expect(data).toEqual(["st:mcat:2026-12:products:s", "st:month"]);
   });
 
   it("asks when the expense happened before saving", () => {
@@ -141,7 +197,7 @@ describe("keyboards", () => {
   it("labels expense card actions as edits", () => {
     const labels = expenseCardKeyboard(
       "abc",
-      "st:day:2026-11-01",
+      "st:day:2026-11-01:m",
     ).reply_markup.inline_keyboard.flatMap((row) =>
       row.flatMap((button) => ("text" in button ? [button.text] : [])),
     );

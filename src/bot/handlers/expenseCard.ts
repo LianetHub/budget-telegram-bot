@@ -36,7 +36,9 @@ import {
   deleteConfirmKeyboard,
   editCategoryKeyboard,
   expenseCardKeyboard,
+  monthDaysCallback,
 } from "../keyboards.js";
+import { resolveMonthEntry } from "../monthNav.js";
 import { log } from "../logger.js";
 import { presentMain } from "../presentMain.js";
 import { safeAnswerCbQuery } from "../safeAnswerCbQuery.js";
@@ -73,13 +75,13 @@ async function returnToDay(ctx: Context, spentAt: Date): Promise<void> {
     await presentMain(ctx);
     return;
   }
-  const monthKey = `${parts.year}-${String(parts.month).padStart(2, "0")}`;
+  const entry = resolveMonthEntry(ctx);
   await showNamedDayScreen(
     ctx,
     parts.year,
     parts.month,
     parts.day,
-    `mo:${monthKey}`,
+    monthDaysCallback(parts.year, parts.month, entry),
   );
 }
 
@@ -92,10 +94,11 @@ export async function showExpenseCard(
     await presentMain(ctx, EXPENSE_GONE);
     return;
   }
+  const entry = resolveMonthEntry(ctx);
   await showScreen(
     ctx,
     cardText(expense),
-    expenseCardKeyboard(expense.id, dayBackCallback(expense.spentAt)),
+    expenseCardKeyboard(expense.id, dayBackCallback(expense.spentAt, entry)),
   );
 }
 
